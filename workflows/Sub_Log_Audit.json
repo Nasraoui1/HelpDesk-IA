@@ -1,0 +1,233 @@
+{
+  "name": "Sub_Log_Audit",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "ticket_id",
+              "type": "number"
+            },
+            {
+              "name": "action",
+              "type": "string"
+            },
+            {
+              "name": "outcome",
+              "type": "string"
+            },
+            {
+              "name": "details",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "a1111111-1111-4111-8111-111111111101",
+      "name": "Start Audit Logger",
+      "notesInFlow": true,
+      "notes": "CONTRACT (Inputs): ticket_id (number), action (triaged|reply_drafted|reply_sent|ai_error|sla_reminder|system_error), outcome (success|failure), details (string). Output: { logged, audit_id, ticket_id, action, outcome, timestamp, execution_id }."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b2222222-2222-4222-8222-222222222201",
+              "name": "ticket_id",
+              "value": "={{ $json.ticket_id ? Number($json.ticket_id) : null }}",
+              "type": "number"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222202",
+              "name": "action",
+              "value": "={{ ($json.action || 'triaged').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222203",
+              "name": "outcome",
+              "value": "={{ ($json.outcome || 'success').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222204",
+              "name": "details",
+              "value": "={{ String($json.details || '').replace(/\\s+/g, ' ').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222205",
+              "name": "timestamp",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "b2222222-2222-4222-8222-222222222206",
+              "name": "execution_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "a1111111-1111-4111-8111-111111111102",
+      "name": "Format Audit Data"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_AUDIT_TABLE_ID || '6') + '/?user_field_names=true' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
+            },
+            {
+              "name": "Host",
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ timestamp: $json.timestamp, ticket: $json.ticket_id ? [$json.ticket_id] : [], action: $json.action, outcome: $json.outcome, details: '[' + $json.execution_id + '] ' + $json.details }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        480,
+        0
+      ],
+      "id": "a1111111-1111-4111-8111-111111111103",
+      "name": "Save Audit Log",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c3333333-3333-4333-8333-333333333301",
+              "name": "logged",
+              "value": "={{ !$json.error && !!$json.id }}",
+              "type": "boolean"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333302",
+              "name": "audit_id",
+              "value": "={{ $json.id || null }}",
+              "type": "number"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333303",
+              "name": "ticket_id",
+              "value": "={{ $('Format Audit Data').item.json.ticket_id }}",
+              "type": "number"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333304",
+              "name": "action",
+              "value": "={{ $('Format Audit Data').item.json.action }}",
+              "type": "string"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333305",
+              "name": "outcome",
+              "value": "={{ $('Format Audit Data').item.json.outcome }}",
+              "type": "string"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333306",
+              "name": "timestamp",
+              "value": "={{ $('Format Audit Data').item.json.timestamp }}",
+              "type": "string"
+            },
+            {
+              "id": "c3333333-3333-4333-8333-333333333307",
+              "name": "execution_id",
+              "value": "={{ $execution.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        0
+      ],
+      "id": "a1111111-1111-4111-8111-111111111104",
+      "name": "Return Audit Result"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start Audit Logger": {
+      "main": [
+        [
+          {
+            "node": "Format Audit Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Audit Data": {
+      "main": [
+        [
+          {
+            "node": "Save Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Return Audit Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "Reusable AuditLog sub-workflow. Inputs (Define Below): ticket_id (number), action (string), outcome (string), details (string). Returns normalized Edit Fields object: { logged, audit_id, ticket_id, action, outcome, timestamp, execution_id }."
+  },
+  "tags": []
+}
