@@ -1,0 +1,144 @@
+{
+  "name": "W5 - Knowledge Base Assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "trigger-chat-kb",
+      "name": "Trigger-KBChat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://baserow/api/database/rows/table/892/?user_field_names=true",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Token vcbad9nfLnhDGOkqK91azGsX7Wvrxdo2"
+            },
+            {
+              "name": "Host",
+              "value": "localhost:8080"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-kb-articles",
+      "name": "Fetch-KBArticles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const articles = $input.first().json.results || [];\nconst userQuestion = $('Trigger-KBChat').first().json.chatInput || '';\n\nconst formattedContext = articles.map(art => {\n  return `--- Article: ${art.title} (Catégorie: ${art.category || 'Général'}) ---\\n${art.content}\\n`;\n}).join('\\n');\n\nreturn [{\n  json: {\n    user_question: userQuestion,\n    articles_context: formattedContext,\n    total_articles_found: articles.length\n  }\n}];"
+      },
+      "id": "format-article-context",
+      "name": "Format-ArticleContext",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tu es l'assistant HelpDesk IT de Northwind Industries.\nTon rôle est d'aider les collaborateurs en répondant à leur question UNIQUEMENT à partir des articles documentaires fournis ci-dessous.\n\nRÈGLES STRICTES DE RÉPONSE :\n1. INTERDICTION FORMELLE D'INVENTER : Tu ne dois utiliser aucune connaissance extérieure.\n2. Si la réponse ne figure pas explicitement et clairement dans les articles ci-dessous, réponds textuellement :\n   \"Désolé, aucune information documentée dans notre base de connaissances ne permet de répondre à cette question. Un ticket de support peut être créé si besoin.\"\n3. OBLIGATION DE CITATION : Lorsque tu réponds, termine TOUJOURS ta réponse en citant le titre des articles utilisés sous la forme :\n   📌 Sources consultées : [Titre de l'article]\n\n---\nARTICLES DE LA BASE DE CONNAISSANCES :\n{{ $json.articles_context }}\n---\n\nQuestion du collaborateur :\n{{ $json.user_question }}"
+      },
+      "id": "generate-grounded-answer",
+      "name": "Generate-GroundedAnswer",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.4,
+      "position": [
+        860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "gemini-pro",
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "id": "gemini-model-kb",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        860,
+        500
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "1",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Trigger-KBChat": {
+      "main": [
+        [
+          {
+            "node": "Fetch-KBArticles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch-KBArticles": {
+      "main": [
+        [
+          {
+            "node": "Format-ArticleContext",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format-ArticleContext": {
+      "main": [
+        [
+          {
+            "node": "Generate-GroundedAnswer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate-GroundedAnswer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
