@@ -138,7 +138,38 @@ Articles de la KnowledgeBase :
 
 ---
 
-### Prompts W4 & W5 *(À compléter après export)*
-* **W4 (Rapport hebdomadaire)** : Synthèse en langage naturel des métriques agrégées par Louis Martin.
+### Prompt W4 — Synthèse Hebdomadaire DSI (`v1.0`)
+* **Workflow :** `W4_Weekly_Report` (`Generate-WeeklyReportAI`)
+* **Paramètres :** `temperature = 0.3` (synthèse structurée fidèle aux métriques agrégées)
+* **Prompt :**
+```text
+Tu es le responsable du reporting IT de Northwind Industries.
+
+Rédige un rapport hebdomadaire clair, factuel et structuré en français pour la DSI à partir des statistiques agrégées des 7 derniers jours.
+Ne invente aucun chiffre : appuie-toi exclusivement sur les données fournies.
+
+Période : {{ $json.period_label }}
+Total tickets : {{ $json.total_tickets }}
+Métriques agrégées (JSON) : {{ $json.kpi_summary }}
+```
+
+* **JSON Schema (`Structured Output Parser`) :**
+```json
+{
+  "type": "object",
+  "properties": {
+    "executive_summary": { "type": "string", "minLength": 20 },
+    "highlights": { "type": "array", "items": { "type": "string" } },
+    "sla_and_risks": { "type": "string" },
+    "recommendations": { "type": "array", "items": { "type": "string" } }
+  },
+  "required": ["executive_summary", "highlights", "sla_and_risks", "recommendations"],
+  "additionalProperties": false
+}
+```
+
+---
+
+### Prompt W5 *(À compléter après export)*
 * **W5 (Assistant KnowledgeBase)** : Réponse conversationnelle avec citation des articles par Aziz.
 
