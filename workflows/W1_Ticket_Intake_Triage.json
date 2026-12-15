@@ -117,24 +117,29 @@
     },
     {
       "parameters": {
-        "url": "=http://baserow/api/database/rows/table/888/?user_field_names=true&filter__email__equal={{ $('Normalize-DemandData').item.json.email }}",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_COLLABORATORS_TABLE_ID || '1') + '/?user_field_names=true&filter__email__equal=' + encodeURIComponent($('Normalize-DemandData').item.json.email) }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         208,
         0
@@ -233,7 +238,7 @@
         "options": {}
       },
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
+      "typeVersion": 2.3,
       "position": [
         1376,
         0
@@ -302,24 +307,29 @@
     },
     {
       "parameters": {
-        "url": "http://baserow/api/database/rows/table/889/?user_field_names=true&filter__available__boolean=true",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TECHNICIANS_TABLE_ID || '2') + '/?user_field_names=true&filter__available__boolean=true' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         1600,
         -96
@@ -343,27 +353,32 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "http://baserow/api/database/rows/table/890/?user_field_names=true",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/?user_field_names=true' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"reference\": \"{{ $('Normalize-DemandData').first().json.reference }}\",\n  \"subject\": \"{{ $('Normalize-DemandData').first().json.subject }}\",\n  \"description\": \"{{ $('Normalize-DemandData').first().json.description }}\",\n  \"category\": \"{{ $json.category }}\",\n  \"priority\": \"{{ $json.priority }}\",\n  \"status\": \"new\",\n  \"tags\": \"{{ $json.tags || '' }}\",\n  \"collaborator\": [{{ $('Fetch-CollaboratorByEmail').first().json.results[0].id }}],\n  \"technician\": {{ $json.assigned_technician_id ? '[' + $json.assigned_technician_id + ']' : '[]' }},\n  \"created_at\": \"{{ $('Normalize-DemandData').first().json.received_at }}\"\n}\n",
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         2080,
         -96
@@ -374,27 +389,32 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=http://baserow/api/database/rows/table/889/{{ $('Assign-LeastLoadedTechnician').first().json.assigned_technician_id }}/?user_field_names=true",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TECHNICIANS_TABLE_ID || '2') + '/' + $('Assign-LeastLoadedTechnician').first().json.assigned_technician_id + '/?user_field_names=true' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"open_tickets\": {{ $('Assign-LeastLoadedTechnician').first().json.current_open_tickets + 1 }}\n}\n",
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         2592,
         -224
@@ -404,28 +424,24 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "http://baserow/api/database/rows/table/891/?user_field_names=true",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
-            },
-            {
-              "name": "Host",
-              "value": "localhost:8080"
-            }
-          ]
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.SUB_LOG_AUDIT_WORKFLOW_ID || '2M9dJju45AUP6rtI' }}",
+          "mode": "id"
         },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={\n  \"timestamp\": \"{{ $now.toISO() }}\",\n  \"ticket\": [{{ $('Save-TicketRecord').first().json.id }}],\n  \"action\": \"{{ $('Assign-LeastLoadedTechnician').first().json.action_log || 'triaged' }}\",\n  \"outcome\": \"success\",\n  \"details\": \"{{ $('Assign-LeastLoadedTechnician').first().json.summary }}\"\n}\n",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('Save-TicketRecord').first().json.id }}",
+            "action": "={{ $('Save-TicketRecord').first().json.tags === 'manual_review' && !$('Assign-LeastLoadedTechnician').isExecuted ? 'ai_error' : 'triaged' }}",
+            "outcome": "={{ $('Save-TicketRecord').first().json.tags === 'manual_review' && !$('Assign-LeastLoadedTechnician').isExecuted ? 'failure' : 'success' }}",
+            "details": "={{ ($('Assign-LeastLoadedTechnician').isExecuted ? $('Assign-LeastLoadedTechnician').first().json.summary : ('Fallback triage for ' + $('Save-TicketRecord').first().json.reference)) }}"
+          }
+        },
         "options": {}
       },
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.5,
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
       "position": [
         2896,
         -80
@@ -459,7 +475,7 @@
         "options": {}
       },
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
+      "typeVersion": 2.3,
       "position": [
         2304,
         -96
@@ -469,14 +485,15 @@
     },
     {
       "parameters": {
-        "fromEmail": "support@northwind.com",
+        "fromEmail": "={{ $vars.SUPPORT_SENDER_EMAIL || 'support@northwind.com' }}",
         "toEmail": "={{ $('Normalize-DemandData').first().json.email }}",
         "subject": "=[HelpDesk] Confirmation de prise en compte : {{ $('Save-TicketRecord').first().json.reference }}",
-        "html": "=<h2>Bonjour {{ $('Fetch-CollaboratorByEmail').first().json.results[0].first_name }},</h2>\n<p>Votre demande de support a bien été enregistrée et triée par notre système automatisé.</p>\n<ul>\n  <li><strong>Référence :</strong> {{ $('Save-TicketRecord').first().json.reference }}</li>\n  <li><strong>Sujet :</strong> {{ $('Save-TicketRecord').first().json.subject }}</li>\n  <li><strong>Catégorie détectée :</strong> {{ $('Save-TicketRecord').first().json.category.value }}</li>\n  <li><strong>Priorité :</strong> {{ $('Save-TicketRecord').first().json.priority.value }}</li>\n  <li><strong>Technicien affecté :</strong> {{ $('Assign-LeastLoadedTechnician').first().json.assigned_technician_name || 'En cours d\\'affectation manuelle' }}</li>\n  <li><strong>Délai de prise en charge estimé :</strong> {{ $('Save-TicketRecord').first().json.priority.value === 'P1' ? '2 heures (Critique)' : ($('Save-TicketRecord').first().json.priority.value === 'P2' ? '4 heures' : '24 heures') }}</li>\n</ul>\n<p>Cordialement,<br>L'équipe Support IT Northwind</p>\n",
+        "html": "=<h2>Bonjour {{ $('Fetch-CollaboratorByEmail').first().json.results[0].first_name }},</h2>\n<p>Votre demande de support a bien été enregistrée et triée par notre système automatisé.</p>\n<ul>\n  <li><strong>Référence :</strong> {{ $('Save-TicketRecord').first().json.reference }}</li>\n  <li><strong>Sujet :</strong> {{ $('Save-TicketRecord').first().json.subject }}</li>\n  <li><strong>Catégorie détectée :</strong> {{ $('Save-TicketRecord').first().json.category.value }}</li>\n  <li><strong>Priorité :</strong> {{ $('Save-TicketRecord').first().json.priority.value }}</li>\n  <li><strong>Technicien affecté :</strong> {{ ($('Assign-LeastLoadedTechnician').isExecuted && $('Assign-LeastLoadedTechnician').first().json.assigned_technician_name) || 'En cours d\\'affectation manuelle' }}</li>\n  <li><strong>Délai de prise en charge estimé :</strong> {{ $('Save-TicketRecord').first().json.priority.value === 'P1' ? '2 heures (Critique)' : ($('Save-TicketRecord').first().json.priority.value === 'P2' ? '4 heures' : '24 heures') }}</li>\n</ul>\n<p>Cordialement,<br>L'équipe Support IT Northwind</p>\n",
         "options": {}
       },
       "type": "n8n-nodes-base.emailSend",
       "typeVersion": 2.1,
+      "onError": "continueRegularOutput",
       "position": [
         3120,
         -80
@@ -490,6 +507,40 @@
           "name": "SMTP account"
         }
       }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.W2_ASSISTED_REPLY_WORKFLOW_ID || 'dZB2GCbwYigUAjps' }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('Save-TicketRecord').first().json.id }}",
+            "reference": "={{ $('Save-TicketRecord').first().json.reference }}",
+            "subject": "={{ $('Save-TicketRecord').first().json.subject }}",
+            "description": "={{ $('Save-TicketRecord').first().json.description }}",
+            "category": "={{ $('Save-TicketRecord').first().json.category?.value || $('Save-TicketRecord').first().json.category || 'other' }}",
+            "collaborator_email": "={{ $('Normalize-DemandData').first().json.email }}",
+            "collaborator_name": "={{ $('Fetch-CollaboratorByEmail').first().json.results?.[0] ? ($('Fetch-CollaboratorByEmail').first().json.results[0].first_name + ' ' + $('Fetch-CollaboratorByEmail').first().json.results[0].last_name) : $('Normalize-DemandData').first().json.email }}",
+            "technician_email": "={{ ($('Assign-LeastLoadedTechnician').isExecuted && $('Assign-LeastLoadedTechnician').first().json.assigned_technician_email) || '' }}",
+            "technician_name": "={{ ($('Assign-LeastLoadedTechnician').isExecuted && $('Assign-LeastLoadedTechnician').first().json.assigned_technician_name) || '' }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3360,
+        120
+      ],
+      "id": "10000001-0000-4000-8000-000000000099",
+      "name": "Trigger-W2AssistedReply"
     },
     {
       "parameters": {
@@ -517,7 +568,7 @@
         "options": {}
       },
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
+      "typeVersion": 2.3,
       "position": [
         3584,
         -96
@@ -599,7 +650,7 @@
         "options": {}
       },
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
+      "typeVersion": 2.3,
       "position": [
         3344,
         -80
@@ -609,24 +660,29 @@
     },
     {
       "parameters": {
-        "url": "=http://baserow/api/database/rows/table/890/?user_field_names=true&filter__collaborator__link_row_has={{ $('Fetch-CollaboratorByEmail').first().json.results[0].id }}&filter__subject__equal={{ $('Normalize-DemandData').first().json.subject }}\n",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/?user_field_names=true&filter__collaborator__link_row_has=' + $('Fetch-CollaboratorByEmail').first().json.results[0].id + '&filter__subject__equal=' + encodeURIComponent($('Normalize-DemandData').first().json.subject) }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         448,
         0
@@ -646,7 +702,7 @@
           "conditions": [
             {
               "id": "ba0c6c80-8867-4b63-a2f6-b77f1c9ddc9d",
-              "leftValue": "={{ $json.results && $json.results.length > 0 && $json.results.some(t => t.status.value !== 'closed' && (t.created_at || '').startsWith($('Normalize-DemandData').first().json.today_date)) }}\n",
+              "leftValue": "={{ Boolean($json.results && $json.results.length > 0 && $json.results.some(t => t.status.value !== 'closed' && (t.created_at || '').startsWith($('Normalize-DemandData').first().json.today_date))) }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -660,7 +716,7 @@
         "options": {}
       },
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2.4,
+      "typeVersion": 2.3,
       "position": [
         672,
         0
@@ -671,27 +727,32 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=http://baserow/api/database/rows/table/890/{{ $json.results[0].id }}/?user_field_names=true",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/' + $json.results[0].id + '/?user_field_names=true' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nFLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "={\n  \"description\": \"{{ $json.results[0].description }}\\n\\n[Complément {{ $now.toFormat('HH:mm') }}]: {{ $('Normalize-DemandData').first().json.description }}\"\n}\n",
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         864,
         -192
@@ -899,6 +960,11 @@
         [
           {
             "node": "If-HasTechnicianToNotify",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Trigger-W2AssistedReply",
             "type": "main",
             "index": 0
           }

@@ -16,26 +16,31 @@
     },
     {
       "parameters": {
-        "url": "http://baserow/api/database/rows/table/892/?user_field_names=true",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_KB_TABLE_ID || '5') + '/?user_field_names=true' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "Token vcbad9nfLnhDGOkqK91azGsX7Wvrxdo2"
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
             },
             {
               "name": "Host",
-              "value": "localhost:8080"
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
             }
           ]
         },
-        "options": {}
+        "options": {
+          "timeout": 10000
+        }
       },
       "id": "fetch-kb-articles",
       "name": "Fetch-KBArticles",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         420,
         300
@@ -63,6 +68,9 @@
       "name": "Generate-GroundedAnswer",
       "type": "@n8n/n8n-nodes-langchain.chainLlm",
       "typeVersion": 1.4,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
       "position": [
         860,
         300
@@ -70,7 +78,7 @@
     },
     {
       "parameters": {
-        "modelName": "gemini-pro",
+        "modelName": "models/gemini-flash-latest",
         "options": {
           "temperature": 0.1
         }

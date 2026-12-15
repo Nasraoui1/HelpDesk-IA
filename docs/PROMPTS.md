@@ -1,38 +1,37 @@
-# Documentation des Prompts & Ingénierie IA — HelpDesk IA
+# Documentation des Prompts — HelpDesk IA
 
-Ce document recense et versionne les prompts, modèles, paramètres et schémas de sortie structurée utilisés dans les workflows n8n du projet **HelpDesk IA (Northwind Industries)**.
+Ce document liste les prompts, modèles, paramètres et schémas JSON utilisés dans les workflows n8n du projet **HelpDesk IA (Northwind Industries)**.
 
 ---
 
-## 1. Choix du Modèle & Justification Architecturale
+## 1. Choix du modèle et de l'approche IA
 
-### Modèle retenu
-* **Fournisseur :** Google Gemini API (Free Tier)
+* **API utilisée :** Google Gemini (Free Tier)
 * **Modèle :** `models/gemini-flash-latest`
-* **Justification :** Faible latence, support natif des sorties structurées via `Structured Output Parser` dans n8n, et compatibilité avec la contrainte 100 % sans SaaS payant du cahier des charges.
+* **Pourquoi ce choix :** Rapide, gratuit (respecte la contrainte sans SaaS payant), et compatible avec le nœud `Structured Output Parser` de n8n pour forcer une sortie JSON propre.
 
-### LLM Déterministe (`Basic LLM Chain`) vs AI Agent
-Dans ce projet, tous les appels IA actuellement implémentés (**W1** et **W2**) utilisent une **Basic LLM Chain** (`@n8n/n8n-nodes-langchain.chainLlm`) plutôt qu'un **AI Agent** :
-1. **Déterminisme et prédictibilité :** Le triage (W1) et la rédaction de brouillon à partir d'articles déjà récupérés (W2) sont des transformations à entrée fixe et sortie contrainte par un JSON Schema.
-2. **Absence de besoin d'appel dynamique d'outils :** La recherche dans Baserow (`Collaborators`, `Technicians`, `KnowledgeBase`) est exécutée en amont par des nœuds HTTP déterministes, ce qui évite les boucles imprévisibles d'un agent et limite le nombre d'appels API sur le quota gratuit Gemini.
-3. **Coût & Latence :** Un appel unique par ticket est plus rapide et plus robuste face aux limites de requêtes (HTTP 429).
-
----
-
-## 2. Gestion des Quotas & Erreurs API (429 / Timeout)
-
-* **Retry avec backoff :** Chaque nœud LLM (`Classify-DemandWithAI`, `Generate Draft Reply`) et `Structured Output Parser` est configuré avec `retryOnFail: true`, `maxTries: 3` et `waitBetweenTries: 2000`.
-* **Branche de repli explicite (`onError: continueErrorOutput`) :**
-  * **W1 :** En cas d'échec de parsing, d'erreur API (ex. 429) ou de `confidence < 0.6`, le ticket bascule sur `Set-FallbackData` (catégorie `other`, priorité `P3`, tag `manual_review`) et journalise `ai_error` dans `AuditLog`.
-  * **W2 :** En cas d'échec IA sur la génération du brouillon, le flux bascule sur `Create Fallback Draft`, génère un message d'attente manuel pour le technicien et journalise `ai_error` via `Sub_Log_Audit`.
+### Pourquoi `Basic LLM Chain` et pas un `AI Agent` ?
+On a choisi `Basic LLM Chain` plutôt qu'un `AI Agent` dans W1, W2, W4 et W5 parce que :
+1. **On sait déjà quelles données envoyer au modèle** : les requêtes Baserow (`Collaborators`, `Technicians`, `KnowledgeBase`) sont faites avant l'appel IA par des nœuds HTTP classiques. Le LLM n'a pas besoin de choisir des outils tout seul.
+2. **Sortie fiable** : avec `Structured Output Parser`, on obtient toujours le même format JSON (catégorie, priorité, score de confiance, etc.).
+3. **Économie de quota** : un seul appel Gemini par étape évite les boucles d'un agent et limite les erreurs `429` sur le Free Tier.
 
 ---
 
-## 3. Catalogue des Prompts Versionnés
+## 2. Gestion des erreurs IA (quotas / JSON invalide)
 
-### Prompt W1 — Triage & Classification de Ticket (`v1.0`)
-* **Workflow :** `W1_Ticket_Intake_Triage` (`Classify-DemandWithAI`)
-* **Paramètres :** `temperature = 0.1` (quasi-déterministe pour une classification stable)
+* **Retries :** les nœuds LLM et `Structured Output Parser` ont `retryOnFail` activé (3 essais, 2 secondes d'attente entre chaque essai).
+* **Plan B (`onError: continueErrorOutput`) :**
+  * **W1 :** si Gemini échoue ou si `confidence < 0.6`, le ticket part dans `Set-FallbackData` (catégorie `other`, priorité `P3`, tag `manual_review`) et l'erreur est loguée dans `AuditLog` (`ai_error`).
+  * **W2 :** si Gemini échoue, `Create Fallback Draft` crée un brouillon par défaut pour que le technicien prenne le relais manuellement, et `Sub_Log_Audit` enregistre `ai_error`.
+
+---
+
+## 3. Prompts utilisés
+
+### W1 — Triage et classification (`v1.0`)
+* **Workflow :** `W1_Ticket_Intake_Triage` (nœud `Classify-DemandWithAI`)
+* **Température :** `0.1` (pour avoir une classification stable)
 * **Prompt :**
 ```text
 Analyze and triage the following IT support ticket:
@@ -85,9 +84,9 @@ Rules:
 
 ---
 
-### Prompt W2 — Rédaction Assistée avec Grounding Strict (`v1.0`)
-* **Workflow :** `W2_Assisted_Reply_Validation` (`Generate Draft Reply`)
-* **Paramètres :** `temperature = 0.2` (légère souplesse rédactionnelle tout en restant fidèle aux sources)
+### W2 — Brouillon de réponse basé sur la KB (`v1.0`)
+* **Workflow :** `W2_Assisted_Reply_Validation` (nœud `Generate Draft Reply`)
+* **Température :** `0.2` (réponse naturelle mais fidèle aux articles)
 * **Prompt :**
 ```text
 Tu es un assistant de support IT interne pour Northwind Industries.
@@ -170,6 +169,26 @@ Métriques agrégées (JSON) : {{ $json.kpi_summary }}
 
 ---
 
-### Prompt W5 *(À compléter après export)*
-* **W5 (Assistant KnowledgeBase)** : Réponse conversationnelle avec citation des articles par Aziz.
+### Prompt W5 — Assistant chat KnowledgeBase (`v1.0`)
+* **Workflow :** `W5_KB_Assistant` (nœud `Generate-GroundedAnswer`)
+* **Température :** `0.1` (réponse factuelle uniquement basée sur les articles)
+* **Prompt :**
+```text
+Tu es l'assistant HelpDesk IT de Northwind Industries.
+Ton rôle est d'aider les collaborateurs en répondant à leur question UNIQUEMENT à partir des articles documentaires fournis ci-dessous.
 
+RÈGLES STRICTES DE RÉPONSE :
+1. INTERDICTION FORMELLE D'INVENTER : Tu ne dois utiliser aucune connaissance extérieure.
+2. Si la réponse ne figure pas explicitement et clairement dans les articles ci-dessous, réponds textuellement :
+   "Désolé, aucune information documentée dans notre base de connaissances ne permet de répondre à cette question. Un ticket de support peut être créé si besoin."
+3. OBLIGATION DE CITATION : Lorsque tu réponds, termine TOUJOURS ta réponse en citant le titre des articles utilisés sous la forme :
+   📌 Sources consultées : [Titre de l'article]
+
+---
+ARTICLES DE LA BASE DE CONNAISSANCES :
+{{ $json.articles_context }}
+---
+
+Question du collaborateur :
+{{ $json.user_question }}
+```
