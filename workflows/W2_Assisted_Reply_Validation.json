@@ -51,7 +51,7 @@
         0,
         0
       ],
-      "id": "20000001-0000-4000-8000-000000000001",
+      "id": "e6546c1f-c145-4297-b2c7-5ccbfd332e97",
       "name": "Start When Ticket Created",
       "notesInFlow": true,
       "notes": "Triggered after W1 creates a ticket. Inputs: ticket_id, reference, subject, description, category, collaborator_email, collaborator_name, technician_email, technician_name. Verified end-to-end with TICK-20261210-0001 (VPN / network)."
@@ -82,7 +82,7 @@
         220,
         0
       ],
-      "id": "20000001-0000-4000-8000-000000000002",
+      "id": "387a5654-a4ca-40f1-b611-56e66bdce660",
       "name": "Get Ticket Status",
       "retryOnFail": true,
       "maxTries": 3,
@@ -99,7 +99,7 @@
           },
           "conditions": [
             {
-              "id": "20000002-0000-4000-8000-000000000001",
+              "id": "d9ded0e7-266f-4010-bae5-53038a166ec6",
               "leftValue": "={{ $json.status?.value || $json.status || '' }}",
               "rightValue": "closed",
               "operator": {
@@ -118,7 +118,7 @@
         440,
         0
       ],
-      "id": "20000001-0000-4000-8000-000000000003",
+      "id": "87dbfbab-2c1f-4ff1-8ba7-a07a691e8f8b",
       "name": "Check Ticket Is Open"
     },
     {
@@ -147,7 +147,7 @@
         660,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000004",
+      "id": "de5daf46-903b-4fde-a92d-e11b359f25db",
       "name": "Search Knowledge Base",
       "retryOnFail": true,
       "maxTries": 3,
@@ -158,13 +158,13 @@
         "assignments": {
           "assignments": [
             {
-              "id": "20000003-0000-4000-8000-000000000001",
+              "id": "48c81ee8-f738-45f2-8f28-6baf57a2aef5",
               "name": "kb_context",
-              "value": "={{ (() => { const cat = ($('Start When Ticket Created').item.json.category || '').toLowerCase(); const words = ($('Start When Ticket Created').item.json.subject || '').toLowerCase().split(/\\s+/).filter(w => w.length > 3); const matched = ($json.results || []).filter(a => ((a.category?.value || a.category || '').toLowerCase() === cat) || words.some(w => ((a.keywords || '') + ' ' + (a.title || '')).toLowerCase().includes(w))); return matched.length > 0 ? matched.map(a => `[ID #${a.id} | Titre: \"${a.title}\"] (Mots-clés: ${a.keywords || 'N/A'})\\n${a.content}`).join('\\n\\n---\\n\\n') : 'AUCUN_ARTICLE_TROUVE'; })() }}",
+              "value": "={{\n  ($json.results || [])\n    .filter(a => {\n      const cat = ($('Start When Ticket Created').item.json.category || '').toLowerCase();\n      const articleCat = (a.category?.value || a.category || '').toLowerCase();\n      const subjectWords = ($('Start When Ticket Created').item.json.subject || '').toLowerCase().split(' ').filter(w => w.length > 3);\n      const text = ((a.keywords || '') + ' ' + (a.title || '')).toLowerCase();\n      return articleCat === cat || subjectWords.some(w => text.includes(w));\n    })\n    .map(a => `[ID #${a.id} | ${a.title}]\\n${a.content}`)\n    .join('\\n\\n---\\n\\n') || 'AUCUN_ARTICLE_TROUVE'\n}}",
               "type": "string"
             },
             {
-              "id": "20000003-0000-4000-8000-000000000002",
+              "id": "3c0bc7f0-9e12-4260-9e29-b17171418b70",
               "name": "kb_count",
               "value": "={{ $json.results ? $json.results.length : 0 }}",
               "type": "number"
@@ -179,13 +179,13 @@
         880,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000005",
+      "id": "74c5e858-449a-4c9e-a4df-dbe82efb6774",
       "name": "Prepare Articles Text"
     },
     {
       "parameters": {
         "promptType": "define",
-        "text": "=Tu es un assistant de support IT interne pour Northwind Industries.\n\nRÈGLE CRITIQUE DE GROUNDING :\n- Tu dois rédiger un brouillon de réponse en français en t'appuyant EXCLUSIVEMENT sur les articles de la base de connaissances ci-dessous.\n- Il est STRICTEMENT INTERDIT d'inventer des procédures, des URLs, des numéros, des délais ou des informations absentes des articles fournis.\n- Dans `cited_articles`, indique obligatoirement le titre exact et l'ID de chaque article utilisé (ex: \"Procédure de connexion au VPN Cisco AnyConnect (ID #3)\") — ne mets jamais simplement \"Article 1\".\n- Si les articles fournis ne permettent pas de répondre à la demande (ou si la base indique AUCUN_ARTICLE_TROUVE), mets `has_sufficient_info` à `false`, `confidence` < 0.5, et rédige une réponse polie indiquant qu'un technicien analyse la demande manuellement.\n\nDemande du collaborateur :\n- Collaborateur : {{ $('Start When Ticket Created').item.json.collaborator_name }}\n- Référence : {{ $('Start When Ticket Created').item.json.reference }}\n- Catégorie : {{ $('Start When Ticket Created').item.json.category }}\n- Sujet : {{ $('Start When Ticket Created').item.json.subject }}\n- Description : {{ $('Start When Ticket Created').item.json.description }}\n\nArticles de la KnowledgeBase :\n{{ $json.kb_context }}",
+        "text": "=Tu es un assistant de support IT interne pour Northwind Industries.\n\nRègles à respecter :\n- Rédige un brouillon de réponse en français en utilisant UNIQUEMENT les articles de la base de connaissances ci-dessous.\n- N'invente aucune procédure, URL, numéro ou information qui n'est pas dans les articles fournis.\n- Dans `cited_articles`, mets le titre exact et l'ID de chaque article utilisé (ex: \"Procédure de connexion au VPN Cisco AnyConnect (ID #3)\").\n- Si aucun article ne correspond (ou si c'est indiqué AUCUN_ARTICLE_TROUVE), mets `has_sufficient_info` à `false` et `confidence` < 0.5, puis écris un message poli disant qu'un technicien va traiter la demande manuellement.\n\nTicket du collaborateur :\n- Collaborateur : {{ $('Start When Ticket Created').item.json.collaborator_name }}\n- Référence : {{ $('Start When Ticket Created').item.json.reference }}\n- Catégorie : {{ $('Start When Ticket Created').item.json.category }}\n- Sujet : {{ $('Start When Ticket Created').item.json.subject }}\n- Description : {{ $('Start When Ticket Created').item.json.description }}\n\nArticles trouvés dans la KnowledgeBase :\n{{ $json.kb_context }}",
         "hasOutputParser": true,
         "batching": {}
       },
@@ -195,7 +195,7 @@
         1120,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000006",
+      "id": "90381edc-085a-478c-a8ed-01c997d91bbf",
       "name": "Generate Draft Reply",
       "retryOnFail": true,
       "maxTries": 3,
@@ -215,7 +215,7 @@
         1060,
         140
       ],
-      "id": "20000001-0000-4000-8000-000000000007",
+      "id": "cad1815b-6986-4aab-ba33-d73514b60916",
       "name": "Google Gemini Chat Model",
       "credentials": {
         "googlePalmApi": {
@@ -235,7 +235,7 @@
         1260,
         140
       ],
-      "id": "20000001-0000-4000-8000-000000000008",
+      "id": "080f4f94-4e29-431c-bc65-4c84ce8dd5f6",
       "name": "Structured Output Parser"
     },
     {
@@ -243,31 +243,31 @@
         "assignments": {
           "assignments": [
             {
-              "id": "20000004-0000-4000-8000-000000000001",
+              "id": "541a0cdf-671d-4215-a546-0534705538b9",
               "name": "draft_reply",
               "value": "={{ 'Bonjour ' + ($('Start When Ticket Created').item.json.collaborator_name || '') + ',\\n\\nVotre demande (' + $('Start When Ticket Created').item.json.reference + ') nécessite une analyse manuelle par notre équipe support. Un technicien reviendra vers vous rapidement.\\n\\nCordialement,\\nSupport IT Northwind' }}",
               "type": "string"
             },
             {
-              "id": "20000004-0000-4000-8000-000000000002",
+              "id": "885109c1-fd00-44f3-a070-4eed607ead4b",
               "name": "cited_articles",
               "value": "={{ [] }}",
               "type": "array"
             },
             {
-              "id": "20000004-0000-4000-8000-000000000003",
+              "id": "4fc970ec-24ca-4167-84a5-2513f23ca912",
               "name": "has_sufficient_info",
               "value": false,
               "type": "boolean"
             },
             {
-              "id": "20000004-0000-4000-8000-000000000004",
+              "id": "da8e3852-e085-41f2-abb6-350061c593e8",
               "name": "confidence",
               "value": 0,
               "type": "number"
             },
             {
-              "id": "20000004-0000-4000-8000-000000000005",
+              "id": "e1a1fb19-741d-4f97-a979-95bd70197a3b",
               "name": "ai_failed",
               "value": true,
               "type": "boolean"
@@ -282,7 +282,7 @@
         1380,
         120
       ],
-      "id": "20000001-0000-4000-8000-000000000009",
+      "id": "bb5893f6-8c14-41ca-a81b-0bf5e94cc6c6",
       "name": "Create Fallback Draft"
     },
     {
@@ -309,7 +309,7 @@
         1600,
         120
       ],
-      "id": "20000001-0000-4000-8000-000000000010",
+      "id": "56b94576-e917-4aaa-8cb1-564c04190451",
       "name": "Log AI Error"
     },
     {
@@ -317,19 +317,19 @@
         "assignments": {
           "assignments": [
             {
-              "id": "20000005-0000-4000-8000-000000000001",
+              "id": "f2ce31de-74fc-4e68-ac45-e1a94ec9e128",
               "name": "draft_reply",
               "value": "={{ $json.output?.draft_reply || $json.draft_reply || $('Create Fallback Draft').first().json.draft_reply }}",
               "type": "string"
             },
             {
-              "id": "20000005-0000-4000-8000-000000000002",
+              "id": "19768064-3adf-4060-8f88-e04deb8a0c9b",
               "name": "cited_articles",
               "value": "={{ $json.output?.cited_articles || $json.cited_articles || [] }}",
               "type": "array"
             },
             {
-              "id": "20000005-0000-4000-8000-000000000003",
+              "id": "694bfd32-be93-486e-8f17-0b2f6f6a57a0",
               "name": "confidence",
               "value": "={{ $json.output?.confidence ?? $json.confidence ?? 0 }}",
               "type": "number"
@@ -344,7 +344,7 @@
         1820,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000011",
+      "id": "b4771c11-7f79-495c-a706-8a452642c8f4",
       "name": "Clean Draft Output"
     },
     {
@@ -377,7 +377,7 @@
         2040,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000012",
+      "id": "89e1face-4f88-4627-81b4-5e6405a23e49",
       "name": "Save Draft Reply",
       "retryOnFail": true,
       "maxTries": 3,
@@ -407,7 +407,7 @@
         2260,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000013",
+      "id": "f817676e-f169-41fa-9e1a-76253154269c",
       "name": "Log Draft Created"
     },
     {
@@ -424,7 +424,7 @@
         2480,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000014",
+      "id": "2809db02-7202-4f90-88f8-d67bac071ddb",
       "name": "Email Tech For Approval",
       "onError": "continueRegularOutput",
       "credentials": {
@@ -448,9 +448,9 @@
         2700,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000015",
+      "id": "00adc23a-9abe-41b9-bb90-f10da281cc3d",
       "name": "Wait For Tech Decision",
-      "webhookId": "20000001-0000-4000-8000-000000000099"
+      "webhookId": "18515948-1066-46ef-a4fb-8232bb0b2c4d"
     },
     {
       "parameters": {
@@ -463,7 +463,7 @@
           },
           "conditions": [
             {
-              "id": "20000006-0000-4000-8000-000000000001",
+              "id": "9c1ee99a-4d07-403a-aa92-0092e612592e",
               "leftValue": "={{ $json.query?.decision || '' }}",
               "rightValue": "approved",
               "operator": {
@@ -482,7 +482,7 @@
         2920,
         -80
       ],
-      "id": "20000001-0000-4000-8000-000000000016",
+      "id": "4af232ab-b5f6-4acc-a915-782c0d604370",
       "name": "Check If Approved"
     },
     {
@@ -515,7 +515,7 @@
         3160,
         -180
       ],
-      "id": "20000001-0000-4000-8000-000000000017",
+      "id": "d96b7b16-44f5-4d09-a791-5f2ca546e730",
       "name": "Mark Reply Approved",
       "retryOnFail": true,
       "maxTries": 3,
@@ -535,7 +535,7 @@
         3380,
         -180
       ],
-      "id": "20000001-0000-4000-8000-000000000018",
+      "id": "40b3415f-f7bf-4882-9b8d-49e3b06785fd",
       "name": "Send Reply To User",
       "onError": "continueRegularOutput",
       "credentials": {
@@ -569,7 +569,7 @@
         3600,
         -180
       ],
-      "id": "20000001-0000-4000-8000-000000000019",
+      "id": "dd3923f0-8515-42c7-98f1-3648b49412c1",
       "name": "Log Reply Sent"
     },
     {
@@ -602,7 +602,7 @@
         3160,
         40
       ],
-      "id": "20000001-0000-4000-8000-000000000020",
+      "id": "1e74218c-be00-4ce8-96cc-08e92413c983",
       "name": "Mark Reply Rejected",
       "retryOnFail": true,
       "maxTries": 3,
@@ -632,7 +632,7 @@
         3380,
         40
       ],
-      "id": "20000001-0000-4000-8000-000000000021",
+      "id": "afa4a9c4-d99e-47af-bbc5-2e2d5b2f20e4",
       "name": "Log Reply Rejected"
     }
   ],
@@ -868,7 +868,7 @@
     "executionOrder": "v1"
   },
   "meta": {
-    "description": "W2 - Assisted Reply & Human Validation. Grounded on Baserow KnowledgeBase, creates draft in Replies, pauses with Wait webhook for technician approval/rejection, sends email only after approval, and logs via Sub_Log_Audit."
+    "description": "W2 - Brouillon de réponse IA basé sur la KnowledgeBase, validation humaine via Wait webhook, envoi email après approbation et log dans AuditLog."
   },
   "tags": []
 }
