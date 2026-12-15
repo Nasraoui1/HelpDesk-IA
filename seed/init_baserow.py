@@ -132,6 +132,9 @@ class BaserowClient:
     def get_workspaces(self):
         return self.request("GET", "/api/workspaces/")
 
+    def create_workspace(self, name="Northwind Industries"):
+        return self.request("POST", "/api/workspaces/", {"name": name})
+
     def get_applications(self, workspace_id):
         return self.request("GET", f"/api/applications/workspace/{workspace_id}/")
 
@@ -160,6 +163,12 @@ class BaserowClient:
     def get_rows(self, table_id):
         return self.request("GET", f"/api/database/rows/table/{table_id}/?user_field_names=true")
 
+    def delete_row(self, table_id, row_id):
+        return self.request("DELETE", f"/api/database/rows/table/{table_id}/{row_id}/")
+
+    def list_database_tokens(self):
+        return self.request("GET", "/api/database/tokens/")
+
     def create_database_token(self, workspace_id, name="n8n-token"):
         return self.request("POST", "/api/database/tokens/", {
             "name": name,
@@ -168,19 +177,50 @@ class BaserowClient:
         })
 
 
+# Ajoute les colonnes manquantes dans une table sans écraser celles qui existent déjà
+def ensure_fields(client, table_id, field_specs):
+    existing = {f["name"]: f for f in client.get_fields(table_id)}
+    for spec in field_specs:
+        name = spec["name"]
+        if name not in existing:
+            ftype = spec["type"]
+            kwargs = {k: v for k, v in spec.items() if k not in ("name", "type")}
+            created = client.create_field(table_id, name, ftype, **kwargs)
+            existing[name] = created
+    return existing
+
+
+# Supprime les lignes vides créées par défaut par Baserow et compte les vraies lignes
+def clean_empty_default_rows(client, table_id):
+    rows = client.get_rows(table_id).get("results", [])
+    non_empty = 0
+    for r in rows:
+        has_data = any(v not in (None, "", False, []) for k, v in r.items() if k not in ("id", "order"))
+        if not has_data:
+            try:
+                client.delete_row(table_id, r["id"])
+            except Exception:
+                pass
+        else:
+            non_empty += 1
+    return non_empty
+
+
 def setup_and_seed(base_url, email, password):
     client = BaserowClient(base_url)
     client.register_if_needed(email, password)
 
-    # 1. Vérifier ou récupérer le workspace
+    # 1. On récupère le workspace (ou on le crée si la base est neuve)
     workspaces = client.get_workspaces()
     if not workspaces:
-        raise RuntimeError("Aucun workspace trouvé. Veuillez en créer un dans Baserow.")
-    workspace = workspaces[0]
+        print("[*] Aucun workspace trouvé, création de 'Northwind Industries'...")
+        workspace = client.create_workspace("Northwind Industries")
+    else:
+        workspace = workspaces[0]
     workspace_id = workspace["id"]
     print(f"[+] Workspace cible : '{workspace['name']}' (ID: {workspace_id})")
 
-    # 2. Vérifier ou créer la base HelpDesk-IA
+    # 2. On récupère ou on crée la base de données HelpDesk-IA
     apps = client.get_applications(workspace_id)
     db = next((app for app in apps if app["name"] == "HelpDesk-IA" and app["type"] == "database"), None)
     if not db:
@@ -189,7 +229,7 @@ def setup_and_seed(base_url, email, password):
     db_id = db["id"]
     print(f"[+] Base de données HelpDesk-IA prête (ID: {db_id})")
 
-    # 3. Récupérer les tables existantes
+    # 3. On crée les 6 tables si elles n'existent pas encore
     existing_tables = client.get_tables(db_id)
     table_map = {t["name"]: t["id"] for t in existing_tables}
 
@@ -202,10 +242,98 @@ def setup_and_seed(base_url, email, password):
         else:
             print(f"[=] Table '{t_name}' déjà existante (ID: {table_map[t_name]})")
 
-    # 4. Peuplement des Collaborateurs
+    # 4. On ajoute les colonnes et les liens entre les 6 tables (si pas déjà fait)
+    print("[*] Vérification / création des colonnes des 6 tables...")
+    ensure_fields(client, table_map["Collaborators"], [
+        {"name": "first_name", "type": "text"},
+        {"name": "last_name", "type": "text"},
+        {"name": "email", "type": "email"},
+        {"name": "team", "type": "text"},
+        {"name": "site", "type": "text"},
+        {"name": "role", "type": "text"},
+    ])
+    ensure_fields(client, table_map["Technicians"], [
+        {"name": "name", "type": "text"},
+        {"name": "email", "type": "email"},
+        {"name": "skills", "type": "multiple_select", "select_options": [
+            {"value": "hardware", "color": "blue"},
+            {"value": "access", "color": "green"},
+            {"value": "software", "color": "yellow"},
+            {"value": "network", "color": "red"},
+            {"value": "onboarding", "color": "purple"},
+            {"value": "other", "color": "light-gray"},
+        ]},
+        {"name": "open_tickets", "type": "number", "number_decimal_places": 0, "number_negative": False},
+        {"name": "available", "type": "boolean"},
+    ])
+    ensure_fields(client, table_map["Tickets"], [
+        {"name": "reference", "type": "text"},
+        {"name": "subject", "type": "text"},
+        {"name": "description", "type": "long_text"},
+        {"name": "category", "type": "single_select", "select_options": [
+            {"value": "hardware", "color": "blue"},
+            {"value": "access", "color": "green"},
+            {"value": "software", "color": "yellow"},
+            {"value": "network", "color": "red"},
+            {"value": "onboarding", "color": "purple"},
+            {"value": "other", "color": "light-gray"},
+        ]},
+        {"name": "priority", "type": "single_select", "select_options": [
+            {"value": "P1", "color": "red"},
+            {"value": "P2", "color": "orange"},
+            {"value": "P3", "color": "yellow"},
+            {"value": "P4", "color": "light-green"},
+        ]},
+        {"name": "status", "type": "single_select", "select_options": [
+            {"value": "new", "color": "blue"},
+            {"value": "pending", "color": "yellow"},
+            {"value": "late", "color": "red"},
+            {"value": "closed", "color": "green"},
+        ]},
+        {"name": "tags", "type": "text"},
+        {"name": "created_at", "type": "text"},
+        {"name": "collaborator", "type": "link_row", "link_row_table_id": table_map["Collaborators"]},
+        {"name": "technician", "type": "link_row", "link_row_table_id": table_map["Technicians"]},
+    ])
+    ensure_fields(client, table_map["Replies"], [
+        {"name": "ticket", "type": "link_row", "link_row_table_id": table_map["Tickets"]},
+        {"name": "content", "type": "long_text"},
+        {"name": "status", "type": "single_select", "select_options": [
+            {"value": "draft", "color": "yellow"},
+            {"value": "approved", "color": "green"},
+            {"value": "rejected", "color": "red"},
+        ]},
+        {"name": "created_at", "type": "text"},
+        {"name": "validated_by", "type": "text"},
+    ])
+    ensure_fields(client, table_map["KnowledgeBase"], [
+        {"name": "title", "type": "text"},
+        {"name": "category", "type": "single_select", "select_options": [
+            {"value": "hardware", "color": "blue"},
+            {"value": "access", "color": "green"},
+            {"value": "software", "color": "yellow"},
+            {"value": "network", "color": "red"},
+            {"value": "onboarding", "color": "purple"},
+            {"value": "other", "color": "light-gray"},
+        ]},
+        {"name": "content", "type": "long_text"},
+        {"name": "keywords", "type": "text"},
+        {"name": "updated_at", "type": "text"},
+    ])
+    ensure_fields(client, table_map["AuditLog"], [
+        {"name": "timestamp", "type": "text"},
+        {"name": "ticket", "type": "link_row", "link_row_table_id": table_map["Tickets"]},
+        {"name": "action", "type": "text"},
+        {"name": "outcome", "type": "text"},
+        {"name": "details", "type": "long_text"},
+    ])
+    clean_empty_default_rows(client, table_map["Tickets"])
+    clean_empty_default_rows(client, table_map["Replies"])
+    clean_empty_default_rows(client, table_map["AuditLog"])
+
+    # 5. On insère les collaborateurs de test si la table est vide
     collab_table_id = table_map["Collaborators"]
-    current_collabs = client.get_rows(collab_table_id).get("results", [])
-    if len(current_collabs) == 0:
+    if clean_empty_default_rows(client, collab_table_id) == 0:
         print("[*] Insertion des collaborateurs de test...")
         for c in SEED_DATA["collaborators"]:
             try:
@@ -214,12 +342,11 @@ def setup_and_seed(base_url, email, password):
                 print(f"[!] Erreur insertion collaborateur {c['email']}: {e}")
         print("[+] Collaborateurs insérés avec succès !")
     else:
-        print(f"[=] {len(current_collabs)} collaborateurs déjà présents.")
+        print("[=] Collaborateurs déjà présents.")
 
-    # 5. Peuplement des Techniciens
+    # 6. On insère les 3 techniciens de test si la table est vide
     tech_table_id = table_map["Technicians"]
-    current_techs = client.get_rows(tech_table_id).get("results", [])
-    if len(current_techs) == 0:
+    if clean_empty_default_rows(client, tech_table_id) == 0:
         print("[*] Insertion des techniciens de test...")
         for tech in SEED_DATA["technicians"]:
             try:
@@ -228,12 +355,11 @@ def setup_and_seed(base_url, email, password):
                 print(f"[!] Erreur insertion technicien {tech['name']}: {e}")
         print("[+] Techniciens insérés avec succès !")
     else:
-        print(f"[=] {len(current_techs)} techniciens déjà présents.")
+        print("[=] Techniciens déjà présents.")
 
-    # 6. Peuplement de la Base de Connaissances (KnowledgeBase)
+    # 7. On insère les articles de la base de connaissances si la table est vide
     kb_table_id = table_map["KnowledgeBase"]
-    current_kb = client.get_rows(kb_table_id).get("results", [])
-    if len(current_kb) == 0:
+    if clean_empty_default_rows(client, kb_table_id) == 0:
         print("[*] Insertion des articles documentaires (KnowledgeBase)...")
         for art in SEED_DATA["knowledge_base"]:
             try:
@@ -242,12 +368,19 @@ def setup_and_seed(base_url, email, password):
                 print(f"[!] Erreur insertion article '{art['title']}': {e}")
         print("[+] Base de connaissances initialisée !")
     else:
-        print(f"[=] {len(current_kb)} articles déjà présents.")
+        print("[=] Articles KnowledgeBase déjà présents.")
+
+    # 8. On récupère ou on crée le token API pour n8n
+    tokens = client.list_database_tokens()
+    n8n_token = next((t for t in tokens if t["workspace"] == workspace_id), None)
+    if not n8n_token:
+        n8n_token = client.create_database_token(workspace_id, "n8n-token")
 
     print("\n" + "=" * 50)
     print("✅ INITIALISATION BASEROW TERMINÉE AVEC SUCCÈS !")
     print("=" * 50)
     print(f"Database ID : {db_id}")
+    print(f"BASEROW_API_TOKEN : {n8n_token['key']}")
     for name, tid in table_map.items():
         print(f"- Table '{name}' -> ID: {tid}")
     print("=" * 50)
