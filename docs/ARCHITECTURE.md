@@ -100,8 +100,8 @@ Sous-workflow réutilisé par **W1**, **W2**, **W3**, **W4** et **Error_Handler*
 ## 4. Justifications Techniques
 
 1. **Stack 100 % auto-hébergée (Docker Compose) :**
-   * `n8n` + `baserow` + `mailpit` + `sandbox-api` / `sandbox-runner-1` + `searxng` communiquent sur le réseau interne `helpdesk-net`.
-   * Aucun SaaS payant : les appels internes utilisent les noms de services Docker (`http://baserow`, `http://sandbox-api:8080`, `http://searxng:8080`) avec l'en-tête `Host: localhost:8080` pour Baserow.
+   * `n8n` + `baserow` + `mailpit` communiquent sur le réseau interne `helpdesk-net`.
+   * Aucun SaaS payant : les appels internes utilisent les noms de services Docker (`http://baserow`, `mailpit`) avec l'en-tête `Host: localhost:8080` pour Baserow.
 2. **Basic LLM Chain vs AI Agent :**
    * **W1**, **W2** et **W4** utilisent `Basic LLM Chain` (`chainLlm`) avec `Structured Output Parser` (JSON Schema strict avec `enum`, `required`, `minimum/maximum`, `additionalProperties: false`). Les données Baserow sont récupérées en amont de façon déterministe, ce qui réduit la latence, évite les boucles d'outils et préserve le quota gratuit Gemini.
 3. **Robustesse, Idempotence & Repli :**
