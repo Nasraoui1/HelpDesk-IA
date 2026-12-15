@@ -1,0 +1,534 @@
+{
+  "name": "W4_Weekly_Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 17,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000001",
+      "name": "Schedule-FridayWeeklyReport"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/?user_field_names=true&size=200' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
+            },
+            {
+              "name": "Host",
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000002",
+      "name": "Fetch-WeeklyTickets",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000003",
+      "name": "Split-TicketRows"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "tickets",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000004",
+      "name": "Aggregate-WeeklyTickets"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40000002-0000-4000-8000-000000000001",
+              "name": "period_label",
+              "value": "={{ $now.minus({ days: 7 }).toFormat('yyyy-MM-dd') + ' -> ' + $now.toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            },
+            {
+              "id": "40000002-0000-4000-8000-000000000002",
+              "name": "total_tickets",
+              "value": "={{ (() => { const cutoff = Date.now() - 7 * 86400000; const list = ($json.tickets || []).filter(t => t.reference && (!t.created_at || new Date(t.created_at).getTime() >= cutoff)); return list.length; })() }}",
+              "type": "number"
+            },
+            {
+              "id": "40000002-0000-4000-8000-000000000003",
+              "name": "kpi_summary",
+              "value": "={{ (() => { const cutoff = Date.now() - 7 * 86400000; const list = ($json.tickets || []).filter(t => t.reference && (!t.created_at || new Date(t.created_at).getTime() >= cutoff)); const countBy = (arr, fn) => arr.reduce((acc, x) => { const k = fn(x) || 'unknown'; acc[k] = (acc[k] || 0) + 1; return acc; }, {}); const val = (f, d) => (f && f.value) ? f.value : (f || d); const byCat = countBy(list, t => val(t.category, 'other')); const byPrio = countBy(list, t => val(t.priority, 'P3')); const byStatus = countBy(list, t => val(t.status, 'new')); const byTech = countBy(list, t => (t.technician && t.technician.length > 0) ? t.technician[0].value : 'Non assigne'); return JSON.stringify({ total: list.length, by_category: byCat, by_priority: byPrio, by_status: byStatus, by_technician: byTech }); })() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000005",
+      "name": "Compute-WeeklyKPIs"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Tu es le responsable du reporting IT de Northwind Industries.\n\nRédige un rapport hebdomadaire clair, factuel et structuré en français pour la DSI à partir des statistiques agrégées des 7 derniers jours.\nNe invente aucun chiffre : appuie-toi exclusivement sur les données fournies.\n\nPériode : {{ $json.period_label }}\nTotal tickets : {{ $json.total_tickets }}\nMétriques agrégées (JSON) : {{ $json.kpi_summary }}",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.6,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000006",
+      "name": "Generate-WeeklyReportAI",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-flash-latest",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        220
+      ],
+      "id": "40000001-0000-4000-8000-000000000007",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "Y3cocv1chvnmgpPz",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"executive_summary\": {\n      \"type\": \"string\",\n      \"minLength\": 20\n    },\n    \"highlights\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    },\n    \"sla_and_risks\": {\n      \"type\": \"string\"\n    },\n    \"recommendations\": {\n      \"type\": \"array\",\n      \"items\": { \"type\": \"string\" }\n    }\n  },\n  \"required\": [\"executive_summary\", \"highlights\", \"sla_and_risks\", \"recommendations\"],\n  \"additionalProperties\": false\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1280,
+        220
+      ],
+      "id": "40000001-0000-4000-8000-000000000008",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40000003-0000-4000-8000-000000000001",
+              "name": "period_label",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.period_label }}",
+              "type": "string"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000002",
+              "name": "total_tickets",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.total_tickets }}",
+              "type": "number"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000003",
+              "name": "kpi_summary",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.kpi_summary }}",
+              "type": "string"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000004",
+              "name": "executive_summary",
+              "value": "={{ ($json.output && $json.output.executive_summary) ? $json.output.executive_summary : 'Synthèse hebdomadaire générée.' }}",
+              "type": "string"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000005",
+              "name": "highlights",
+              "value": "={{ ($json.output && $json.output.highlights) ? $json.output.highlights : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000006",
+              "name": "sla_and_risks",
+              "value": "={{ ($json.output && $json.output.sla_and_risks) ? $json.output.sla_and_risks : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000007",
+              "name": "recommendations",
+              "value": "={{ ($json.output && $json.output.recommendations) ? $json.output.recommendations : [] }}",
+              "type": "array"
+            },
+            {
+              "id": "40000003-0000-4000-8000-000000000008",
+              "name": "ai_used",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1420,
+        -80
+      ],
+      "id": "40000001-0000-4000-8000-000000000009",
+      "name": "Format-AIReport"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "40000004-0000-4000-8000-000000000001",
+              "name": "period_label",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.period_label }}",
+              "type": "string"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000002",
+              "name": "total_tickets",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.total_tickets }}",
+              "type": "number"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000003",
+              "name": "kpi_summary",
+              "value": "={{ $('Compute-WeeklyKPIs').item.json.kpi_summary }}",
+              "type": "string"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000004",
+              "name": "executive_summary",
+              "value": "={{ 'Rapport statistique hebdomadaire (mode dégradé sans IA) pour la période ' + $('Compute-WeeklyKPIs').item.json.period_label + ' : ' + $('Compute-WeeklyKPIs').item.json.total_tickets + ' tickets traités.' }}",
+              "type": "string"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000005",
+              "name": "highlights",
+              "value": "={{ ['Synthèse IA indisponible — chiffres bruts joints ci-dessous.'] }}",
+              "type": "array"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000006",
+              "name": "sla_and_risks",
+              "value": "Vérification manuelle recommandée dans Baserow.",
+              "type": "string"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000007",
+              "name": "recommendations",
+              "value": "={{ ['Consulter la vue Tickets en statut late dans Baserow.'] }}",
+              "type": "array"
+            },
+            {
+              "id": "40000004-0000-4000-8000-000000000008",
+              "name": "ai_used",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1420,
+        120
+      ],
+      "id": "40000001-0000-4000-8000-000000000010",
+      "name": "Build-FallbackReport"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.SUB_LOG_AUDIT_WORKFLOW_ID || 'o9A5meAgUAUf0imH' }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": 0,
+            "action": "ai_error",
+            "outcome": "failure",
+            "details": "W4 Weekly Report AI synthesis failed; fallback statistical report used."
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1640,
+        120
+      ],
+      "id": "40000001-0000-4000-8000-000000000011",
+      "name": "Log-ReportAIError"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $vars.SUPPORT_SENDER_EMAIL || 'support@northwind.com' }}",
+        "toEmail": "={{ $vars.WEEKLY_REPORT_RECIPIENTS || $vars.SUPPORT_FALLBACK_EMAIL || 'dsi@northwind.com' }}",
+        "subject": "={{ '[HelpDesk IA] Rapport Hebdomadaire IT (' + $json.period_label + ')' }}",
+        "html": "=<h2>📊 Rapport Hebdomadaire HelpDesk IA ({{ $json.period_label }})</h2>\n<p><strong>Total des tickets sur la période :</strong> {{ $json.total_tickets }}</p>\n<h3>Synthèse exécutive</h3>\n<p>{{ $json.executive_summary }}</p>\n<h3>Points clés</h3>\n<ul>{{ ($json.highlights || []).map(h => '<li>' + h + '</li>').join('') }}</ul>\n<h3>SLA &amp; Risques</h3>\n<p>{{ $json.sla_and_risks }}</p>\n<h3>Recommandations</h3>\n<ul>{{ ($json.recommendations || []).map(r => '<li>' + r + '</li>').join('') }}</ul>\n<h3>Détails chiffrés (JSON)</h3>\n<pre>{{ $json.kpi_summary }}</pre>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1880,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000012",
+      "name": "Send-WeeklyReportEmail",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "smtp": {
+          "id": "RgwACm5xJSFnZJRD",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.SUB_LOG_AUDIT_WORKFLOW_ID || 'o9A5meAgUAUf0imH' }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": 0,
+            "action": "weekly_report",
+            "outcome": "success",
+            "details": "={{ 'Weekly report (' + $('Compute-WeeklyKPIs').item.json.period_label + '): ' + $('Compute-WeeklyKPIs').item.json.total_tickets + ' tickets. KPI=' + $('Compute-WeeklyKPIs').item.json.kpi_summary }}"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2120,
+        0
+      ],
+      "id": "40000001-0000-4000-8000-000000000013",
+      "name": "Log-WeeklyReportAudit"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule-FridayWeeklyReport": {
+      "main": [
+        [
+          {
+            "node": "Fetch-WeeklyTickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch-WeeklyTickets": {
+      "main": [
+        [
+          {
+            "node": "Split-TicketRows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split-TicketRows": {
+      "main": [
+        [
+          {
+            "node": "Aggregate-WeeklyTickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate-WeeklyTickets": {
+      "main": [
+        [
+          {
+            "node": "Compute-WeeklyKPIs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute-WeeklyKPIs": {
+      "main": [
+        [
+          {
+            "node": "Generate-WeeklyReportAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate-WeeklyReportAI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate-WeeklyReportAI",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate-WeeklyReportAI": {
+      "main": [
+        [
+          {
+            "node": "Format-AIReport",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build-FallbackReport",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format-AIReport": {
+      "main": [
+        [
+          {
+            "node": "Send-WeeklyReportEmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build-FallbackReport": {
+      "main": [
+        [
+          {
+            "node": "Log-ReportAIError",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send-WeeklyReportEmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send-WeeklyReportEmail": {
+      "main": [
+        [
+          {
+            "node": "Log-WeeklyReportAudit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "W4 - Weekly AI Report (Friday 17:00). Aggregates weekly ticket KPIs by category, priority, status, and technician, generates a structured AI synthesis via Gemini with fallback branch, sends HTML report email, and logs to Baserow AuditLog via Sub_Log_Audit."
+  },
+  "tags": []
+}

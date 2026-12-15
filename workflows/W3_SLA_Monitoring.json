@@ -1,0 +1,575 @@
+{
+  "name": "W3_SLA_Monitoring",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000001",
+      "name": "Schedule-HourlySLACheck"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/?user_field_names=true&size=200' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
+            },
+            {
+              "name": "Host",
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000002",
+      "name": "Fetch-AllTickets",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TECHNICIANS_TABLE_ID || '2') + '/?user_field_names=true&size=100' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
+            },
+            {
+              "name": "Host",
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000003",
+      "name": "Fetch-Technicians",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "30000001-1000-4000-8000-000000000001",
+              "name": "results",
+              "value": "={{ $('Fetch-AllTickets').first().json.results || [] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        550,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000013",
+      "name": "Prepare-TicketsArray"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "results",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000004",
+      "name": "Split-TicketRows",
+      "executeOnce": false
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "30000002-0000-4000-8000-000000000001",
+              "name": "ticket_id",
+              "value": "={{ $json.id }}",
+              "type": "number"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000002",
+              "name": "reference",
+              "value": "={{ $json.reference || ('TICK-' + $json.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000003",
+              "name": "subject",
+              "value": "={{ $json.subject || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000004",
+              "name": "priority",
+              "value": "={{ ($json.priority && $json.priority.value) ? $json.priority.value : ($json.priority || 'P3') }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000005",
+              "name": "status",
+              "value": "={{ ($json.status && $json.status.value) ? $json.status.value : ($json.status || 'new') }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000006",
+              "name": "created_at",
+              "value": "={{ $json.created_at || $json.created_on || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000007",
+              "name": "technician_id",
+              "value": "={{ ($json.technician && $json.technician.length > 0) ? $json.technician[0].id : null }}",
+              "type": "number"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000008",
+              "name": "technician_name",
+              "value": "={{ ($json.technician && $json.technician.length > 0) ? $json.technician[0].value : 'Non assigné' }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000009",
+              "name": "technician_email",
+              "value": "={{ (() => { const tid = ($json.technician && $json.technician.length > 0) ? $json.technician[0].id : null; const techs = $('Fetch-Technicians').first().json.results || []; const match = techs.find(t => t.id === tid); return (match && match.email) ? match.email : ($vars.SUPPORT_FALLBACK_EMAIL || 'support@northwind.com'); })() }}",
+              "type": "string"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000010",
+              "name": "sla_limit_hours",
+              "value": "={{ (() => { const p = ($json.priority && $json.priority.value) ? $json.priority.value : ($json.priority || 'P3'); const map = { P1: Number($vars.SLA_P1_HOURS || 2), P2: Number($vars.SLA_P2_HOURS || 4), P3: Number($vars.SLA_P3_HOURS || 24), P4: Number($vars.SLA_P4_HOURS || 48) }; return map[p] || 24; })() }}",
+              "type": "number"
+            },
+            {
+              "id": "30000002-0000-4000-8000-000000000011",
+              "name": "elapsed_hours",
+              "value": "={{ $json.created_at ? Math.round(((Date.now() - new Date($json.created_at).getTime()) / 3600000) * 100) / 100 : 0 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000005",
+      "name": "Compute-SLATimers"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "30000003-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "closed",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "30000003-0000-4000-8000-000000000002",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "late",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            },
+            {
+              "id": "30000003-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.elapsed_hours >= ($json.sla_limit_hours * Number($vars.SLA_WARNING_RATIO || 0.75)) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "id": "30000001-0000-4000-8000-000000000006",
+      "name": "Filter-SLAAtRiskOrBreached"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "30000004-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.elapsed_hours >= $json.sla_limit_hours }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        -80
+      ],
+      "id": "30000001-0000-4000-8000-000000000007",
+      "name": "Check-IsSLABreached"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ ($vars.BASEROW_API_URL || 'http://baserow') + '/api/database/rows/table/' + ($vars.BASEROW_TICKETS_TABLE_ID || '3') + '/' + $json.ticket_id + '/?user_field_names=true' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Token ' + $vars.BASEROW_API_TOKEN }}"
+            },
+            {
+              "name": "Host",
+              "value": "={{ $vars.BASEROW_HOST_HEADER || 'localhost:8080' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'late' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        -180
+      ],
+      "id": "30000001-0000-4000-8000-000000000008",
+      "name": "Update-TicketStatusLate",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $vars.SUPPORT_SENDER_EMAIL || 'support@northwind.com' }}",
+        "toEmail": "={{ $('Compute-SLATimers').item.json.technician_email }}",
+        "subject": "={{ '[SLA DÉPASSÉ - LATE] Ticket ' + $('Compute-SLATimers').item.json.reference + ' (' + $('Compute-SLATimers').item.json.priority + ')' }}",
+        "html": "=<h3>⚠️ Dépassement de SLA détecté</h3>\n<p>Bonjour {{ $('Compute-SLATimers').item.json.technician_name }},</p>\n<p>Le ticket <strong>{{ $('Compute-SLATimers').item.json.reference }}</strong> (priorité <strong>{{ $('Compute-SLATimers').item.json.priority }}</strong>) a dépassé son délai SLA de <strong>{{ $('Compute-SLATimers').item.json.sla_limit_hours }}h</strong> (écoulé : {{ $('Compute-SLATimers').item.json.elapsed_hours }}h).</p>\n<p><strong>Sujet :</strong> {{ $('Compute-SLATimers').item.json.subject }}</p>\n<p>Son statut vient d'être basculé à <strong>late</strong>. Merci d'intervenir en priorité.</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1820,
+        -180
+      ],
+      "id": "30000001-0000-4000-8000-000000000009",
+      "name": "Notify-TechSLABreach",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "smtp": {
+          "id": "RgwACm5xJSFnZJRD",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.SUB_LOG_AUDIT_WORKFLOW_ID || 'o9A5meAgUAUf0imH' }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('Compute-SLATimers').item.json.ticket_id }}",
+            "action": "sla_reminder",
+            "outcome": "success",
+            "details": "={{ 'SLA breached (' + $('Compute-SLATimers').item.json.elapsed_hours + 'h / ' + $('Compute-SLATimers').item.json.sla_limit_hours + 'h, ' + $('Compute-SLATimers').item.json.priority + '): status updated to late and reminder sent to ' + $('Compute-SLATimers').item.json.technician_email }}"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2060,
+        -180
+      ],
+      "id": "30000001-0000-4000-8000-000000000010",
+      "name": "Log-SLABreachAudit"
+    },
+    {
+      "parameters": {
+        "fromEmail": "={{ $vars.SUPPORT_SENDER_EMAIL || 'support@northwind.com' }}",
+        "toEmail": "={{ $json.technician_email }}",
+        "subject": "={{ '[Relance SLA proche] Ticket ' + $json.reference + ' (' + $json.priority + ')' }}",
+        "html": "=<h3>⏰ Échéance SLA proche</h3>\n<p>Bonjour {{ $json.technician_name }},</p>\n<p>Le ticket <strong>{{ $json.reference }}</strong> (priorité <strong>{{ $json.priority }}</strong>) approche de son échéance SLA ({{ $json.elapsed_hours }}h écoulées sur {{ $json.sla_limit_hours }}h).</p>\n<p><strong>Sujet :</strong> {{ $json.subject }}</p>\n<p>Merci de le traiter avant bascule automatique en <strong>late</strong>.</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1580,
+        60
+      ],
+      "id": "30000001-0000-4000-8000-000000000011",
+      "name": "Notify-TechSLAWarning",
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "smtp": {
+          "id": "RgwACm5xJSFnZJRD",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $vars.SUB_LOG_AUDIT_WORKFLOW_ID || 'o9A5meAgUAUf0imH' }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('Compute-SLATimers').item.json.ticket_id }}",
+            "action": "sla_reminder",
+            "outcome": "success",
+            "details": "={{ 'SLA warning (' + $('Compute-SLATimers').item.json.elapsed_hours + 'h / ' + $('Compute-SLATimers').item.json.sla_limit_hours + 'h, ' + $('Compute-SLATimers').item.json.priority + '): reminder sent to ' + $('Compute-SLATimers').item.json.technician_email }}"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1820,
+        60
+      ],
+      "id": "30000001-0000-4000-8000-000000000012",
+      "name": "Log-SLAWarningAudit"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule-HourlySLACheck": {
+      "main": [
+        [
+          {
+            "node": "Fetch-AllTickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch-AllTickets": {
+      "main": [
+        [
+          {
+            "node": "Fetch-Technicians",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch-Technicians": {
+      "main": [
+        [
+          {
+            "node": "Prepare-TicketsArray",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare-TicketsArray": {
+      "main": [
+        [
+          {
+            "node": "Split-TicketRows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split-TicketRows": {
+      "main": [
+        [
+          {
+            "node": "Compute-SLATimers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute-SLATimers": {
+      "main": [
+        [
+          {
+            "node": "Filter-SLAAtRiskOrBreached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter-SLAAtRiskOrBreached": {
+      "main": [
+        [
+          {
+            "node": "Check-IsSLABreached",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check-IsSLABreached": {
+      "main": [
+        [
+          {
+            "node": "Update-TicketStatusLate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify-TechSLAWarning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update-TicketStatusLate": {
+      "main": [
+        [
+          {
+            "node": "Notify-TechSLABreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify-TechSLABreach": {
+      "main": [
+        [
+          {
+            "node": "Log-SLABreachAudit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify-TechSLAWarning": {
+      "main": [
+        [
+          {
+            "node": "Log-SLAWarningAudit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "description": "W3 - Hourly SLA Monitoring & Reminders. Checks open non-closed/non-late tickets against configurable SLA thresholds ($vars.SLA_P1..P4_HOURS), updates breached tickets to late, notifies assigned technicians, and logs via Sub_Log_Audit."
+  },
+  "tags": []
+}
